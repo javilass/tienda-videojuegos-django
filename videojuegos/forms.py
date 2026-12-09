@@ -83,11 +83,15 @@ class VideojuegoCrearForm(VideojuegoBaseForm):
 
 
 class VideojuegoEditarForm(VideojuegoBaseForm):
-    """Formulario de edición: el título se muestra pero no se puede modificar."""
+    """Formulario de edición: el título se muestra pero no se puede modificar.
+    (Punto 4) Si quien edita es Trabajador (es_admin=False), tampoco puede cambiar el precio."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, es_admin=True, **kwargs):
         super().__init__(*args, **kwargs)
         # disabled=True: el navegador no deja escribir y Django ignora lo que llegue,
         # usando siempre el valor que ya está guardado.
         self.fields['titulo'].disabled = True
         self.fields['titulo'].help_text = 'El título no se puede modificar.'
+        if not es_admin:
+            self.fields['precio'].disabled = True
+            self.fields['precio'].help_text = 'Solo un administrador puede cambiar el precio.'

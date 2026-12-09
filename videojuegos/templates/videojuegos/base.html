@@ -24,8 +24,10 @@
                     <li class="nav-item"><a class="nav-link" href="{% url 'videojuego_lista' %}"><i class="bi bi-grid"></i> Catálogo</a></li>
                     <li class="nav-item"><a class="nav-link" href="/api/"><i class="bi bi-braces"></i> API</a></li>
                     {% if user.is_authenticated %}
+                        {% if es_admin %}
                         <li class="nav-item"><a class="nav-link" href="{% url 'videojuego_crear' %}"><i class="bi bi-plus-circle"></i> Agregar juego</a></li>
-                        <li class="nav-item"><span class="nav-link text-white"><i class="bi bi-person-circle"></i> {{ user.username }}</span></li>
+                        {% endif %}
+                        <li class="nav-item"><span class="nav-link text-white"><i class="bi bi-person-circle"></i> {{ user.username }} <span class="badge bg-light text-primary">{{ rol_usuario }}</span></span></li>
                         <li class="nav-item">
                             <!-- El logout se hace con POST (más seguro que un enlace GET) -->
                             <form method="post" action="{% url 'logout' %}">

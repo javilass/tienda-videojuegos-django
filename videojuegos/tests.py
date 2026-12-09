@@ -7,7 +7,7 @@ Se ejecutan con:   python manage.py test videojuegos
 Django crea una base de datos de prueba vacía, corre cada prueba y la borra al final,
 así que no toca los datos reales.
 """
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.test import TestCase
 from django.urls import reverse
 
@@ -21,6 +21,14 @@ def crear_juego(**extra):
     return Videojuego.objects.create(**datos)
 
 
+def crear_usuario(nombre, admin=False):
+    """Crea un usuario. Con admin=True lo agrega al grupo Administrador (Punto 4)."""
+    usuario = User.objects.create_user(nombre, password='clave1234')
+    if admin:
+        usuario.groups.add(Group.objects.get(name='Administrador'))
+    return usuario
+
+
 DATOS_FORM = {'titulo': 'Celeste', 'plataforma': 'PC', 'genero': 'AVENTURA', 'precio': 9990,
               'stock': 3, 'anio_lanzamiento': 2018, 'clasificacion': 'E', 'descripcion': ''}
 
@@ -31,7 +39,7 @@ DATOS_FORM = {'titulo': 'Celeste', 'plataforma': 'PC', 'genero': 'AVENTURA', 'pr
 class LoginWebTests(TestCase):
 
     def setUp(self):
-        self.usuario = User.objects.create_user('vendedor', password='clave1234')
+        self.usuario = crear_usuario('vendedor', admin=True)
         self.juego = crear_juego()
 
     def test_catalogo_y_detalle_son_publicos(self):
@@ -73,7 +81,7 @@ class LoginWebTests(TestCase):
 class ApiTests(TestCase):
 
     def setUp(self):
-        self.usuario = User.objects.create_user('vendedor', password='clave1234')
+        self.usuario = crear_usuario('vendedor', admin=True)
         self.juego = crear_juego()
 
     def obtener_token(self):
@@ -155,7 +163,7 @@ class ApiTests(TestCase):
 class CreadoPorTests(TestCase):
 
     def setUp(self):
-        self.usuario = User.objects.create_user('vendedor', password='clave1234')
+        self.usuario = crear_usuario('vendedor', admin=True)
 
     def test_web_guarda_el_creador(self):
         self.client.login(username='vendedor', password='clave1234')
@@ -175,3 +183,68 @@ class CreadoPorTests(TestCase):
         self.usuario.delete()
         juego.refresh_from_db()
         self.assertIsNone(juego.creado_por)
+
+
+# ---------------------------------------------------------------
+# Punto 4: roles Administrador / Trabajador
+# ---------------------------------------------------------------
+class RolesTests(TestCase):
+
+    def setUp(self):
+        self.admin = crear_usuario('jefa', admin=True)
+        self.trabajador = crear_usuario('cajero')
+        self.juego = crear_juego()
+
+    def token(self, nombre):
+        return self.client.post('/api/auth/login/', {'username': nombre, 'password': 'clave1234'}).json()['token']
+
+    # ----- web -----
+    def test_trabajador_no_puede_crear_ni_eliminar_en_la_web(self):
+        self.client.login(username='cajero', password='clave1234')
+        self.assertRedirects(self.client.get(reverse('videojuego_crear')), reverse('videojuego_lista'))
+        self.client.post(reverse('videojuego_crear'), DATOS_FORM)
+        self.assertFalse(Videojuego.objects.filter(titulo='Celeste').exists())
+        self.client.post(reverse('videojuego_eliminar', args=[self.juego.pk]))
+        self.assertTrue(Videojuego.objects.filter(pk=self.juego.pk).exists())
+
+    def test_trabajador_edita_stock_pero_no_precio(self):
+        self.client.login(username='cajero', password='clave1234')
+        datos = dict(DATOS_FORM, titulo=self.juego.titulo, plataforma='XBOX', genero='SHOOTER',
+                     anio_lanzamiento=2021, clasificacion='M', precio=1, stock=99)
+        self.client.post(reverse('videojuego_editar', args=[self.juego.pk]), datos)
+        self.juego.refresh_from_db()
+        self.assertEqual(self.juego.stock, 99)        # el stock sí cambió
+        self.assertEqual(self.juego.precio, 39990)    # el precio se mantuvo
+
+    def test_admin_puede_eliminar_en_la_web(self):
+        self.client.login(username='jefa', password='clave1234')
+        self.client.post(reverse('videojuego_eliminar', args=[self.juego.pk]))
+        self.assertFalse(Videojuego.objects.filter(pk=self.juego.pk).exists())
+
+    def test_superusuario_cuenta_como_admin(self):
+        User.objects.create_superuser('root', password='clave1234')
+        self.client.login(username='root', password='clave1234')
+        self.assertEqual(self.client.get(reverse('videojuego_crear')).status_code, 200)
+
+    # ----- API -----
+    def test_login_api_informa_el_rol(self):
+        datos = self.client.post('/api/auth/login/', {'username': 'cajero', 'password': 'clave1234'}).json()
+        self.assertEqual(datos['usuario']['rol'], 'Trabajador')
+
+    def test_trabajador_api_no_crea_ni_elimina(self):
+        cab = {'HTTP_AUTHORIZATION': f"Token {self.token('cajero')}"}
+        self.assertEqual(self.client.post('/api/videojuegos/', DATOS_FORM, **cab).status_code, 403)
+        self.assertEqual(self.client.delete(f'/api/videojuegos/{self.juego.pk}/', **cab).status_code, 403)
+
+    def test_trabajador_api_cambia_stock_pero_no_precio(self):
+        cab = {'HTTP_AUTHORIZATION': f"Token {self.token('cajero')}", 'content_type': 'application/json'}
+        url = f'/api/videojuegos/{self.juego.pk}/'
+        self.assertEqual(self.client.patch(url, {'stock': 50}, **cab).status_code, 200)
+        respuesta = self.client.patch(url, {'precio': 1}, **cab)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('precio', respuesta.json())
+
+    def test_admin_api_cambia_precio(self):
+        cab = {'HTTP_AUTHORIZATION': f"Token {self.token('jefa')}", 'content_type': 'application/json'}
+        respuesta = self.client.patch(f'/api/videojuegos/{self.juego.pk}/', {'precio': 29990}, **cab)
+        self.assertEqual(respuesta.status_code, 200)

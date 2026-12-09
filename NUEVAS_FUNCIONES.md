@@ -8,6 +8,7 @@ Cada punto corresponde a **un commit**, para que se vea el avance paso a paso.
 | 1 | Login y logout web, CRUD protegido | `Punto 1: login/logout web y CRUD protegido` |
 | 2 | API REST con token + CRUD por API | `Punto 2: API REST con token y CRUD de videojuegos` |
 | 3 | Cada juego guarda qué usuario lo creó | `Punto 3: registrar el usuario que crea cada videojuego` |
+| 4 | Roles Administrador y Trabajador | `Punto 4: roles Administrador y Trabajador` |
 
 **Tip:** en VSCode, `Ctrl+Shift+V` muestra este archivo con formato.
 
@@ -18,7 +19,7 @@ Cada punto corresponde a **un commit**, para que se vea el avance paso a paso.
 ```bash
 pip install -r requirements.txt     # instala lo nuevo (djangorestframework)
 python manage.py migrate            # aplica los cambios a la BD
-python manage.py createsuperuser    # si aún no tienes un usuario
+python manage.py createsuperuser    # si aún no tienes un usuario (el superusuario es Administrador)
 python manage.py runserver
 ```
 
@@ -199,3 +200,83 @@ curl -X DELETE http://127.0.0.1:8000/api/videojuegos/3/ -H "Authorization: Token
 
 - *¿Qué es una ForeignKey?* Una columna que guarda el `id` de un registro de otra tabla. Aquí, `creado_por_id` guarda el `id` de `auth_user`. Es una relación **uno a muchos**: un usuario puede crear muchos juegos.
 - *¿Qué hace `related_name='videojuegos_creados'`?* Permite ir al revés: `usuario.videojuegos_creados.all()` lista los juegos de ese usuario.
+
+---
+
+## Punto 4: Roles Administrador y Trabajador
+
+**Idea:** el **Administrador** maneja el catálogo y los precios; el **Trabajador** maneja el inventario.
+
+| Acción | Sin sesión | Trabajador | Administrador |
+|---|---|---|---|
+| Ver catálogo y detalle (web y API) | ✅ | ✅ | ✅ |
+| Editar stock, descripción, etc. | ❌ | ✅ | ✅ |
+| Cambiar el **precio** | ❌ | ❌ (campo bloqueado) | ✅ |
+| **Crear** un juego | ❌ | ❌ | ✅ |
+| **Eliminar** un juego | ❌ | ❌ | ✅ |
+
+**¿Quién es Administrador?** Un usuario del grupo **"Administrador"**, o cualquier **superusuario** (el de `createsuperuser`). Todos los demás usuarios con sesión son **Trabajador**.
+
+**Qué cambió:**
+
+| Archivo | Cambio |
+|---|---|
+| `videojuegos/permisos.py` | **Nuevo.** `es_administrador(user)` y el permiso de API `SoloAdminCreaYElimina`. Toda la regla de roles está en un solo lugar. |
+| `videojuegos/migrations/0003_grupo_administrador.py` | **Nueva** migración de datos: crea el grupo "Administrador" al hacer `migrate`. |
+| `videojuegos/context_processors.py` | **Nuevo.** Entrega `es_admin` y `rol_usuario` a todos los templates. Se registra en `settings.py` → `TEMPLATES`. |
+| `videojuegos/views.py` | Crear y eliminar revisan el rol. Si no es admin: mensaje rojo y redirección. Editar pasa `es_admin` al formulario. |
+| `videojuegos/forms.py` | `VideojuegoEditarForm(es_admin=False)` deja el **precio bloqueado** (`disabled`), igual que el título. |
+| `videojuegos/api_views.py` | El ViewSet usa `[IsAuthenticatedOrReadOnly, SoloAdminCreaYElimina]`. El login por API también informa el `rol`. |
+| `videojuegos/serializers.py` | Si un Trabajador intenta cambiar el precio por la API: error 400. |
+| Templates | La barra muestra el rol junto al usuario. Los botones Agregar y Eliminar solo se ven si eres admin. |
+
+### Cómo crear un Trabajador y un Administrador (para la demo)
+
+1. `python manage.py migrate` (crea el grupo).
+2. Entra a http://127.0.0.1:8000/admin/ con el superusuario.
+3. **Usuarios → Agregar usuario**: crea, por ejemplo, `cajero`. Queda como **Trabajador**.
+4. Para hacer a alguien **Administrador**: abre el usuario → sección **Grupos** → pasa "Administrador" a la derecha → Guardar.
+
+### En la API
+
+- Trabajador hace `POST` o `DELETE` → **403 Forbidden** con el mensaje "Solo un administrador puede crear o eliminar videojuegos."
+- Trabajador hace `PATCH {"stock": 50}` → **200**.
+- Trabajador hace `PATCH {"precio": 1}` → **400** con el error en `precio`.
+- La respuesta del login incluye `"rol": "Administrador"` o `"rol": "Trabajador"`.
+
+**Diferencia 401 / 403:** **401** = "no sé quién eres" (falta el token). **403** = "sé quién eres, pero no tienes permiso".
+
+**Preguntas probables de la defensa:**
+
+- *¿Por qué grupos y no un campo "rol" en el usuario?* Los grupos ya vienen en Django (`auth_group`), se administran desde `/admin/` sin programar nada y no hay que modificar el modelo de usuario.
+- *¿Qué es una migración de datos?* Una migración que no cambia columnas, sino que inserta datos con `RunPython`. Así el grupo existe en todos los computadores sin crearlo a mano.
+- *¿Qué es un context processor?* Una función que agrega variables a todos los templates. Evita repetir `es_admin` en cada vista.
+- *Si escondemos el botón Eliminar, ¿para qué validar en la vista?* Porque alguien puede escribir la URL o usar la API directamente. La seguridad real está en el servidor; ocultar el botón es solo para que la página sea clara.
+
+---
+
+## Resumen de archivos nuevos
+
+```
+NUEVAS_FUNCIONES.md                          ← este documento
+videojuegos/
+├── api_views.py                             ← vistas de la API (Punto 2)
+├── serializers.py                           ← validación y JSON de la API (Punto 2)
+├── permisos.py                              ← roles (Punto 4)
+├── context_processors.py                    ← rol disponible en los templates (Punto 4)
+├── tests.py                                 ← 26 pruebas automáticas (Puntos 1 a 4)
+├── migrations/0002_videojuego_creado_por.py ← columna creado_por (Punto 3)
+├── migrations/0003_grupo_administrador.py   ← grupo Administrador (Punto 4)
+└── templates/videojuegos/login.html         ← página de login (Punto 1)
+```
+
+## Comparación con los proyectos de referencia
+
+| Funcionalidad | Zona Arcade | Inmobiliaria | Florería |
+|---|---|---|---|
+| Login y logout web | ✅ | ✅ | ✅ |
+| API: login y logout con token | ✅ | ✅ | ❌ |
+| API: CRUD del catálogo | ✅ | ❌ | ❌ |
+| Usuario creador | ✅ | ✅ | ✅ |
+| Roles | ✅ | ❌ | ✅ |
+| Pruebas automáticas | ✅ 26 | ❌ | ❌ |

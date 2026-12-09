@@ -55,6 +55,7 @@ TEMPLATES = [ #es la configuración de los templates, que son los archivos HTML 
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'videojuegos.context_processors.rol',   # (Punto 4) es_admin y rol_usuario en todos los templates
             ],
         },
     },

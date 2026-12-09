@@ -14,6 +14,7 @@ from rest_framework import serializers
 
 from .forms import ANIO_MINIMO
 from .models import Videojuego
+from .permisos import es_administrador
 
 
 class LoginSerializer(serializers.Serializer):
@@ -61,6 +62,10 @@ class VideojuegoSerializer(serializers.ModelSerializer):
     def validate_precio(self, precio):
         if precio <= 0:
             raise serializers.ValidationError('El precio debe ser mayor que cero.')
+        # (Punto 4) Al editar, solo el Administrador puede cambiar el precio
+        usuario = self.context['request'].user
+        if self.instance is not None and precio != self.instance.precio and not es_administrador(usuario):
+            raise serializers.ValidationError('Solo un administrador puede cambiar el precio.')
         return precio
 
     def validate_anio_lanzamiento(self, anio):
