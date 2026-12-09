@@ -65,3 +65,85 @@ class LoginWebTests(TestCase):
         self.client.login(username='vendedor', password='clave1234')
         self.client.post(reverse('videojuego_crear'), DATOS_FORM)
         self.assertTrue(Videojuego.objects.filter(titulo='Celeste').exists())
+
+
+# ---------------------------------------------------------------
+# Punto 2: API REST con token
+# ---------------------------------------------------------------
+class ApiTests(TestCase):
+
+    def setUp(self):
+        self.usuario = User.objects.create_user('vendedor', password='clave1234')
+        self.juego = crear_juego()
+
+    def obtener_token(self):
+        respuesta = self.client.post('/api/auth/login/', {'username': 'vendedor', 'password': 'clave1234'})
+        return respuesta.json()['token']
+
+    def cabecera(self, token):
+        return {'HTTP_AUTHORIZATION': f'Token {token}'}
+
+    def test_login_api_entrega_token(self):
+        respuesta = self.client.post('/api/auth/login/', {'username': 'vendedor', 'password': 'clave1234'})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('token', respuesta.json())
+
+    def test_login_api_incorrecto(self):
+        respuesta = self.client.post('/api/auth/login/', {'username': 'vendedor', 'password': 'mala'})
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertNotIn('token', respuesta.json())
+
+    def test_listar_y_detalle_son_publicos(self):
+        respuesta = self.client.get('/api/videojuegos/')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()[0]['titulo'], 'Halo Infinite')
+        self.assertEqual(self.client.get(f'/api/videojuegos/{self.juego.pk}/').status_code, 200)
+
+    def test_filtro_por_plataforma(self):
+        crear_juego(titulo='Mario Kart 8', plataforma='SWITCH', genero='CARRERAS', clasificacion='E')
+        datos = self.client.get('/api/videojuegos/?plataforma=SWITCH').json()
+        self.assertEqual([j['titulo'] for j in datos], ['Mario Kart 8'])
+
+    def test_crear_sin_token_es_rechazado(self):
+        respuesta = self.client.post('/api/videojuegos/', DATOS_FORM)
+        self.assertEqual(respuesta.status_code, 401)
+        self.assertFalse(Videojuego.objects.filter(titulo='Celeste').exists())
+
+    def test_crud_con_token(self):
+        cab = self.cabecera(self.obtener_token())
+        # Crear
+        respuesta = self.client.post('/api/videojuegos/', DATOS_FORM, **cab)
+        self.assertEqual(respuesta.status_code, 201)
+        nuevo_id = respuesta.json()['id']
+        # Modificar solo el stock (PATCH)
+        respuesta = self.client.patch(f'/api/videojuegos/{nuevo_id}/', {'stock': 0},
+                                      content_type='application/json', **cab)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(respuesta.json()['disponible'])
+        # Eliminar
+        respuesta = self.client.delete(f'/api/videojuegos/{nuevo_id}/', **cab)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(Videojuego.objects.filter(pk=nuevo_id).exists())
+
+    def test_api_aplica_las_validaciones(self):
+        cab = self.cabecera(self.obtener_token())
+        malos = dict(DATOS_FORM, precio=0, anio_lanzamiento=1960)
+        respuesta = self.client.post('/api/videojuegos/', malos, **cab)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('precio', respuesta.json())
+        self.assertIn('anio_lanzamiento', respuesta.json())
+        # Juego repetido en la misma plataforma
+        repetido = dict(DATOS_FORM, titulo='halo infinite', plataforma='XBOX')
+        self.assertEqual(self.client.post('/api/videojuegos/', repetido, **cab).status_code, 400)
+
+    def test_titulo_no_se_puede_modificar(self):
+        cab = self.cabecera(self.obtener_token())
+        respuesta = self.client.patch(f'/api/videojuegos/{self.juego.pk}/', {'titulo': 'Otro'},
+                                      content_type='application/json', **cab)
+        self.assertEqual(respuesta.status_code, 400)
+
+    def test_logout_api_invalida_el_token(self):
+        token = self.obtener_token()
+        self.assertEqual(self.client.post('/api/auth/logout/', **self.cabecera(token)).status_code, 200)
+        respuesta = self.client.post('/api/videojuegos/', DATOS_FORM, **self.cabecera(token))
+        self.assertEqual(respuesta.status_code, 401)
