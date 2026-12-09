@@ -28,6 +28,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',      # mensajes "Videojuego creado", etc.
     'django.contrib.staticfiles',
     'videojuegos',                  # <-- NUESTRA APP
+    'rest_framework',               # Django REST Framework: para crear la API (Punto 2)
+    'rest_framework.authtoken',     # tabla de tokens para iniciar sesión por API
 ]
 
 MIDDLEWARE = [ #es una lista de middlewares que se ejecutan en cada request
@@ -112,3 +114,22 @@ LOGOUT_REDIRECT_URL = 'inicio'
 # Los mensajes de error usan la clase "danger" de Bootstrap (rojo) en vez de "error".
 from django.contrib.messages import constants as mensajes
 MESSAGE_TAGS = {mensajes.ERROR: 'danger'}
+
+
+
+# ==========================================================
+# API REST (Punto 2)
+# ==========================================================
+REST_FRAMEWORK = {
+    # Formas de identificarse en la API:
+    #  - Token: el cliente envía la cabecera  "Authorization: Token <clave>"
+    #  - Sesión: si ya inició sesión en la web, la API navegable lo reconoce
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    # Por defecto: cualquiera puede LEER (GET), solo usuarios identificados pueden MODIFICAR.
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+    ],
+}
