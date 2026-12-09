@@ -7,7 +7,11 @@
     <h1 class="fw-bold"><i class="bi bi-controller"></i> Bienvenido a Zona Arcade</h1>
     <p class="lead">Administra el catálogo de la tienda: agrega, consulta, edita y elimina videojuegos.</p>
     <a href="{% url 'videojuego_lista' %}" class="btn btn-primary me-2"><i class="bi bi-grid"></i> Ver catálogo</a>
+    {% if es_admin %}
     <a href="{% url 'videojuego_crear' %}" class="btn btn-outline-primary"><i class="bi bi-plus-circle"></i> Agregar juego</a>
+    {% elif not user.is_authenticated %}
+    <a href="{% url 'login' %}" class="btn btn-outline-primary"><i class="bi bi-box-arrow-in-right"></i> Iniciar sesión</a>
+    {% endif %}
 </section>
 
 <!-- Estadísticas calculadas en la vista "inicio" -->

@@ -28,6 +28,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',      # mensajes "Videojuego creado", etc.
     'django.contrib.staticfiles',
     'videojuegos',                  # <-- NUESTRA APP
+    'rest_framework',               # Django REST Framework: para crear la API (Punto 2)
+    'rest_framework.authtoken',     # tabla de tokens para iniciar sesión por API
 ]
 
 MIDDLEWARE = [ #es una lista de middlewares que se ejecutan en cada request
@@ -53,6 +55,7 @@ TEMPLATES = [ #es la configuración de los templates, que son los archivos HTML 
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'videojuegos.context_processors.rol',   # (Punto 4) es_admin y rol_usuario en todos los templates
             ],
         },
     },
@@ -98,3 +101,36 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# ==========================================================
+# LOGIN (Punto 1)
+# ==========================================================
+# Si alguien sin sesión entra a una página protegida, Django lo manda aquí:
+LOGIN_URL = 'login'
+# Después de iniciar sesión vuelve al catálogo; al cerrar sesión, al inicio.
+LOGIN_REDIRECT_URL = 'videojuego_lista'
+LOGOUT_REDIRECT_URL = 'inicio'
+
+# Los mensajes de error usan la clase "danger" de Bootstrap (rojo) en vez de "error".
+from django.contrib.messages import constants as mensajes
+MESSAGE_TAGS = {mensajes.ERROR: 'danger'}
+
+
+
+# ==========================================================
+# API REST (Punto 2)
+# ==========================================================
+REST_FRAMEWORK = {
+    # Formas de identificarse en la API:
+    #  - Token: el cliente envía la cabecera  "Authorization: Token <clave>"
+    #  - Sesión: si ya inició sesión en la web, la API navegable lo reconoce
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    # Por defecto: cualquiera puede LEER (GET), solo usuarios identificados pueden MODIFICAR.
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+    ],
+}
