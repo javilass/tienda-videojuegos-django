@@ -7,6 +7,7 @@ Cada punto corresponde a **un commit**, para que se vea el avance paso a paso.
 |---|---|---|
 | 1 | Login y logout web, CRUD protegido | `Punto 1: login/logout web y CRUD protegido` |
 | 2 | API REST con token + CRUD por API | `Punto 2: API REST con token y CRUD de videojuegos` |
+| 3 | Cada juego guarda qué usuario lo creó | `Punto 3: registrar el usuario que crea cada videojuego` |
 
 **Tip:** en VSCode, `Ctrl+Shift+V` muestra este archivo con formato.
 
@@ -149,7 +150,8 @@ curl -X DELETE http://127.0.0.1:8000/api/videojuegos/3/ -H "Authorization: Token
   "anio_lanzamiento": 2023,
   "clasificacion": "E",
   "descripcion": "Link explora Hyrule por tierra y cielo...",
-  "fecha_registro": "2026-11-10T09:00:00-03:00"
+  "fecha_registro": "2026-11-10T09:00:00-03:00",
+  "creado_por": null
 }
 ```
 
@@ -166,3 +168,34 @@ curl -X DELETE http://127.0.0.1:8000/api/videojuegos/3/ -H "Authorization: Token
 - *¿Por qué token y no sesión?* La sesión depende de cookies del navegador. Un token sirve para cualquier cliente (app móvil, Postman, otro servidor).
 - *¿Qué es `IsAuthenticatedOrReadOnly`?* Un permiso: los métodos de lectura (GET) son libres, y los que modifican (POST, PUT, PATCH, DELETE) exigen estar identificado.
 - *¿Por qué la contraseña es `write_only`?* Para que se pueda recibir pero nunca aparezca en una respuesta.
+
+---
+
+## Punto 3: Usuario que crea cada videojuego
+
+**Qué resuelve:** ahora sabemos **quién** agregó cada juego. Es la primera relación entre dos tablas del proyecto: `videojuegos_videojuego` → `auth_user`.
+
+**Qué cambió:**
+
+| Archivo | Cambio |
+|---|---|
+| `videojuegos/models.py` | Campo nuevo `creado_por = ForeignKey(User, on_delete=SET_NULL, null=True)`. |
+| `videojuegos/migrations/0002_videojuego_creado_por.py` | **Nueva** migración: agrega la columna `creado_por_id` a la tabla. |
+| `videojuegos/views.py` | En crear: `form.save(commit=False)` → se asigna `request.user` → `save()`. |
+| `videojuegos/api_views.py` | `perform_create` guarda el usuario dueño del token. |
+| `videojuegos/serializers.py` | La API muestra `"creado_por": "username"` (solo lectura). |
+| `detalle.html` / `admin.py` | Se ve "Registrado ... por **usuario**". |
+| `consultas_crud.sql` | Consulta con `LEFT JOIN` para ver quién creó cada juego. |
+
+**Después del `git pull` hay que correr `python manage.py migrate`.** Los juegos que ya existían (y los 8 de ejemplo) quedan con `creado_por` vacío (NULL). Por eso el campo es `null=True`.
+
+**Decisiones:**
+
+- **`on_delete=SET_NULL`** (y no `CASCADE`): si se borra un usuario, sus juegos **siguen en el catálogo** y solo quedan sin creador. Con `CASCADE` se borrarían todos sus juegos.
+- **El creador no se elige en el formulario ni en el JSON:** siempre es el usuario conectado. Si alguien manda `"creado_por": 5` en la API, se ignora, así nadie puede hacerse pasar por otro.
+- **`commit=False`:** arma el objeto con los datos del formulario **sin guardarlo**. Así podemos completar `creado_por` antes del `INSERT`.
+
+**Preguntas probables de la defensa:**
+
+- *¿Qué es una ForeignKey?* Una columna que guarda el `id` de un registro de otra tabla. Aquí, `creado_por_id` guarda el `id` de `auth_user`. Es una relación **uno a muchos**: un usuario puede crear muchos juegos.
+- *¿Qué hace `related_name='videojuegos_creados'`?* Permite ir al revés: `usuario.videojuegos_creados.all()` lista los juegos de ese usuario.

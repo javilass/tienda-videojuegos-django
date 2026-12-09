@@ -45,3 +45,12 @@ SELECT COUNT(*) AS total_juegos FROM videojuegos_videojuego;
 -- ---------- EXTRA: la validación también existe en la BD ----------
 -- stock es UNSIGNED: MySQL rechaza un número negativo (error "Out of range value")
 -- UPDATE videojuegos_videojuego SET stock = -5 WHERE id = 1;
+
+
+-- ---------- (Punto 3) ¿Quién agregó cada juego? ----------
+-- La columna creado_por_id es una FOREIGN KEY a la tabla de usuarios auth_user.
+-- LEFT JOIN muestra también los juegos sin creador (los de ejemplo).
+SELECT v.titulo, v.plataforma, u.username AS creado_por
+FROM videojuegos_videojuego v
+LEFT JOIN auth_user u ON u.id = v.creado_por_id
+ORDER BY v.fecha_registro DESC;
