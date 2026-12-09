@@ -68,7 +68,9 @@ def videojuego_crear(request):
     if request.method == 'POST':
         form = VideojuegoCrearForm(request.POST)      # formulario con los datos enviados
         if form.is_valid():                           # ejecuta TODAS las validaciones
-            juego = form.save()                       # INSERT INTO ...
+            juego = form.save(commit=False)           # arma el objeto SIN guardarlo todavía
+            juego.creado_por = request.user           # (Punto 3) quién lo agregó
+            juego.save()                              # INSERT INTO ...
             messages.success(request, f'"{juego.titulo}" se agregó al catálogo.')
             return redirect('videojuego_detalle', pk=juego.pk)
     else:

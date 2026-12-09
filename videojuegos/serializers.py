@@ -38,12 +38,14 @@ class VideojuegoSerializer(serializers.ModelSerializer):
     disponible = serializers.BooleanField(read_only=True)
     # Se declara a mano para que el mínimo lo revise validate_precio (igual que forms.py)
     precio = serializers.DecimalField(max_digits=10, decimal_places=0)
+    # (Punto 3) Se muestra el nombre del usuario creador; es solo lectura
+    creado_por = serializers.SlugRelatedField(slug_field='username', read_only=True)
 
     class Meta:
         model = Videojuego
         fields = ['id', 'titulo', 'plataforma', 'plataforma_nombre', 'genero', 'genero_nombre',
                   'precio', 'stock', 'disponible', 'anio_lanzamiento', 'clasificacion',
-                  'descripcion', 'fecha_registro']
+                  'descripcion', 'fecha_registro', 'creado_por']
         read_only_fields = ['fecha_registro']
 
     # ----- mismas validaciones que forms.py -----

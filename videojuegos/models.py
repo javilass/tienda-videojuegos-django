@@ -6,6 +6,7 @@ Cada atributo (titulo, precio, ...) se convierte en una COLUMNA.
 Django crea la tabla con: python manage.py makemigrations  +  python manage.py migrate
 La tabla se llamará "videojuegos_videojuego" (nombreapp_nombremodelo).
 """
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
@@ -67,6 +68,14 @@ class Videojuego(models.Model):
 
     # DATETIME que Django llena solo al crear el registro
     fecha_registro = models.DateTimeField('Fecha de registro', auto_now_add=True)
+
+    # (Punto 3) Usuario que agregó el juego. Es una FOREIGN KEY a la tabla de usuarios (auth_user).
+    # null=True: los juegos antiguos o de ejemplo quedan sin usuario.
+    # on_delete=SET_NULL: si se borra el usuario, el juego NO se borra, solo queda sin creador.
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name='Creado por',
+        on_delete=models.SET_NULL, null=True, blank=True, related_name='videojuegos_creados',
+    )
 
     class Meta:
         ordering = ['titulo']                  # orden por defecto al listar

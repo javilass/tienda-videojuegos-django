@@ -27,7 +27,7 @@
         <dt class="col-sm-3">Año de lanzamiento</dt>  <dd class="col-sm-9">{{ juego.anio_lanzamiento }}</dd>
         <dt class="col-sm-3">Clasificación</dt>       <dd class="col-sm-9">{{ juego.get_clasificacion_display }}</dd>
         <dt class="col-sm-3">Descripción</dt>         <dd class="col-sm-9">{{ juego.descripcion|default:"Sin descripción." }}</dd>
-        <dt class="col-sm-3">Registrado</dt>          <dd class="col-sm-9">{{ juego.fecha_registro|date:"d/m/Y H:i" }}</dd>
+        <dt class="col-sm-3">Registrado</dt>          <dd class="col-sm-9">{{ juego.fecha_registro|date:"d/m/Y H:i" }}{% if juego.creado_por %} por <strong>{{ juego.creado_por.username }}</strong>{% endif %}</dd>
         <dt class="col-sm-3">ID en la BD</dt>         <dd class="col-sm-9">{{ juego.pk }}</dd>
     </dl>
     <hr>
