@@ -10,8 +10,12 @@ CRUD:
   D - eliminar  -> videojuego_eliminar
 
 GET  = pedir/mostrar una página.     POST = enviar datos de un formulario.
+
+@login_required (Punto 1): crear, editar y eliminar exigen haber iniciado sesión.
+Si no hay sesión, Django redirige a /login/ (LOGIN_URL en settings.py).
 """
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -58,12 +62,15 @@ def videojuego_detalle(request, pk):
     return render(request, 'videojuegos/detalle.html', {'juego': juego})
 
 
+@login_required
 def videojuego_crear(request):
     """C - Crear un videojuego."""
     if request.method == 'POST':
         form = VideojuegoCrearForm(request.POST)      # formulario con los datos enviados
         if form.is_valid():                           # ejecuta TODAS las validaciones
-            juego = form.save()                       # INSERT INTO ...
+            juego = form.save(commit=False)           # arma el objeto SIN guardarlo todavía
+            juego.creado_por = request.user           # (Punto 3) quién lo agregó
+            juego.save()                              # INSERT INTO ...
             messages.success(request, f'"{juego.titulo}" se agregó al catálogo.')
             return redirect('videojuego_detalle', pk=juego.pk)
     else:
@@ -72,6 +79,7 @@ def videojuego_crear(request):
     return render(request, 'videojuegos/crear.html', {'form': form})
 
 
+@login_required
 def videojuego_editar(request, pk):
     """U - Modificar un videojuego existente."""
     juego = get_object_or_404(Videojuego, pk=pk)
@@ -87,6 +95,7 @@ def videojuego_editar(request, pk):
     return render(request, 'videojuegos/editar.html', {'form': form, 'juego': juego})
 
 
+@login_required
 def videojuego_eliminar(request, pk):
     """D - Eliminar. GET muestra la confirmación; POST borra de verdad."""
     juego = get_object_or_404(Videojuego, pk=pk)
