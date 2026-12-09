@@ -70,6 +70,10 @@ class VideojuegoViewSet(viewsets.ModelViewSet):
             juegos = juegos.filter(plataforma=plataforma)
         return juegos
 
+    def perform_create(self, serializer):
+        # (Punto 3) El creador es el usuario dueño del token, no se puede mandar en el JSON
+        serializer.save(creado_por=self.request.user)
+
     def destroy(self, request, *args, **kwargs):
         juego = self.get_object()
         titulo = juego.titulo

@@ -147,3 +147,31 @@ class ApiTests(TestCase):
         self.assertEqual(self.client.post('/api/auth/logout/', **self.cabecera(token)).status_code, 200)
         respuesta = self.client.post('/api/videojuegos/', DATOS_FORM, **self.cabecera(token))
         self.assertEqual(respuesta.status_code, 401)
+
+
+# ---------------------------------------------------------------
+# Punto 3: usuario creador
+# ---------------------------------------------------------------
+class CreadoPorTests(TestCase):
+
+    def setUp(self):
+        self.usuario = User.objects.create_user('vendedor', password='clave1234')
+
+    def test_web_guarda_el_creador(self):
+        self.client.login(username='vendedor', password='clave1234')
+        self.client.post(reverse('videojuego_crear'), DATOS_FORM)
+        self.assertEqual(Videojuego.objects.get(titulo='Celeste').creado_por, self.usuario)
+
+    def test_api_guarda_el_creador_y_no_se_puede_falsificar(self):
+        otro = User.objects.create_user('otro', password='clave1234')
+        token = self.client.post('/api/auth/login/', {'username': 'vendedor', 'password': 'clave1234'}).json()['token']
+        respuesta = self.client.post('/api/videojuegos/', dict(DATOS_FORM, creado_por=otro.pk),
+                                     HTTP_AUTHORIZATION=f'Token {token}')
+        self.assertEqual(respuesta.json()['creado_por'], 'vendedor')
+        self.assertEqual(Videojuego.objects.get(titulo='Celeste').creado_por, self.usuario)
+
+    def test_borrar_usuario_no_borra_sus_juegos(self):
+        juego = crear_juego(creado_por=self.usuario)
+        self.usuario.delete()
+        juego.refresh_from_db()
+        self.assertIsNone(juego.creado_por)
