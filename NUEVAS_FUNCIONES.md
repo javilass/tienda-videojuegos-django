@@ -6,6 +6,7 @@ Cada punto corresponde a **un commit**, para que se vea el avance paso a paso.
 | Punto | Qué agrega | Commit |
 |---|---|---|
 | 1 | Login y logout web, CRUD protegido | `Punto 1: login/logout web y CRUD protegido` |
+| 2 | API REST con token + CRUD por API | `Punto 2: API REST con token y CRUD de videojuegos` |
 
 **Tip:** en VSCode, `Ctrl+Shift+V` muestra este archivo con formato.
 
@@ -14,7 +15,7 @@ Cada punto corresponde a **un commit**, para que se vea el avance paso a paso.
 ## Cómo probarlo después de hacer `git pull`
 
 ```bash
-pip install -r requirements.txt     # instala lo nuevo
+pip install -r requirements.txt     # instala lo nuevo (djangorestframework)
 python manage.py migrate            # aplica los cambios a la BD
 python manage.py createsuperuser    # si aún no tienes un usuario
 python manage.py runserver
@@ -63,3 +64,105 @@ Sin XAMPP encendido, se puede probar con SQLite: `set USAR_SQLITE=1` (Windows) o
 
 - *¿Dónde se guardan las contraseñas?* En la tabla `auth_user`, encriptadas con hash (PBKDF2). Nunca en texto plano.
 - *¿Cómo sabe Django que sigo conectado?* Guarda una cookie `sessionid`, y en la tabla `django_session` está a qué usuario corresponde.
+
+---
+
+## Punto 2: API REST con token + CRUD por API
+
+**Qué es una API REST:** las mismas operaciones de la tienda, pero respondiendo **JSON** en vez de páginas HTML. La puede usar una app móvil, otro sistema, Postman, etc. Usamos **Django REST Framework (DRF)**.
+
+**Qué cambió:**
+
+| Archivo | Cambio |
+|---|---|
+| `requirements.txt` | `djangorestframework` |
+| `tienda/settings.py` | `rest_framework` y `rest_framework.authtoken` en `INSTALLED_APPS`, más el bloque `REST_FRAMEWORK` (autenticación por token y permisos por defecto). |
+| `videojuegos/serializers.py` | **Nuevo.** Es el "forms.py" de la API: `LoginSerializer` y `VideojuegoSerializer`, con **las mismas validaciones** que el formulario web. |
+| `videojuegos/api_views.py` | **Nuevo.** `LoginAPIView`, `LogoutAPIView` y `VideojuegoViewSet` (CRUD completo). |
+| `videojuegos/urls.py` | Rutas `/api/...` (un `DefaultRouter` arma las del CRUD). |
+| `base.html` | Enlace **API** en la barra. |
+
+`migrate` crea la tabla nueva `authtoken_token` (un token por usuario).
+
+### Endpoints
+
+| Método | URL | Qué hace | ¿Token? |
+|---|---|---|---|
+| POST | `/api/auth/login/` | Recibe `username` y `password`, devuelve el **token** | No |
+| POST | `/api/auth/logout/` | Borra el token (deja de servir) | Sí |
+| GET | `/api/videojuegos/` | Lista. Filtros: `?q=zelda`, `?plataforma=PS5` | No |
+| POST | `/api/videojuegos/` | Crea | Sí |
+| GET | `/api/videojuegos/<id>/` | Detalle | No |
+| PUT | `/api/videojuegos/<id>/` | Modifica todos los campos | Sí |
+| PATCH | `/api/videojuegos/<id>/` | Modifica solo los campos enviados | Sí |
+| DELETE | `/api/videojuegos/<id>/` | Elimina | Sí |
+
+Códigos de respuesta: **200** OK, **201** creado, **400** datos inválidos (dice qué campo falló), **401** falta el token o es inválido, **404** no existe.
+
+### Cómo funciona el token
+
+1. El cliente manda usuario y contraseña a `/api/auth/login/`.
+2. Si son correctos, Django busca o crea un token para ese usuario (tabla `authtoken_token`) y lo devuelve.
+3. En cada petición siguiente, el cliente manda la cabecera `Authorization: Token <clave>`. Así no vuelve a enviar la contraseña.
+4. `/api/auth/logout/` borra el token. Si alguien lo copió, ya no le sirve.
+
+### Probarlo
+
+**Opción A, en el navegador (la más fácil para la demo):** entra a http://127.0.0.1:8000/api/videojuegos/. DRF muestra una página navegable. Si iniciaste sesión en la web, abajo aparece un formulario para crear juegos (usa la sesión en vez del token).
+
+**Opción B, con Postman o Thunder Client (extensión de VSCode):**
+
+1. `POST http://127.0.0.1:8000/api/auth/login/`, Body → JSON:
+   ```json
+   {"username": "admin", "password": "tu_clave"}
+   ```
+   Copia el `token` de la respuesta.
+2. `POST http://127.0.0.1:8000/api/videojuegos/`, pestaña Headers: `Authorization` = `Token 9944b09...`, Body → JSON:
+   ```json
+   {"titulo": "Celeste", "plataforma": "PC", "genero": "AVENTURA", "precio": 9990,
+    "stock": 3, "anio_lanzamiento": 2018, "clasificacion": "E"}
+   ```
+3. Prueba lo mismo **sin** el header Authorization: responde **401**.
+4. Prueba con `"precio": 0`: responde **400** con el error del precio.
+
+**Opción C, con curl** (en Windows usar `curl.exe` en la terminal):
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/auth/login/ -H "Content-Type: application/json" -d "{\"username\":\"admin\",\"password\":\"tu_clave\"}"
+curl http://127.0.0.1:8000/api/videojuegos/?plataforma=SWITCH
+curl -X DELETE http://127.0.0.1:8000/api/videojuegos/3/ -H "Authorization: Token TU_TOKEN"
+```
+
+### Ejemplo de respuesta (GET `/api/videojuegos/1/`)
+
+```json
+{
+  "id": 1,
+  "titulo": "The Legend of Zelda: Tears of the Kingdom",
+  "plataforma": "SWITCH",
+  "plataforma_nombre": "Nintendo Switch",
+  "genero": "AVENTURA",
+  "genero_nombre": "Aventura",
+  "precio": "59990",
+  "stock": 12,
+  "disponible": true,
+  "anio_lanzamiento": 2023,
+  "clasificacion": "E",
+  "descripcion": "Link explora Hyrule por tierra y cielo...",
+  "fecha_registro": "2026-11-10T09:00:00-03:00"
+}
+```
+
+### Reglas que la API respeta (igual que la web)
+
+- Precio mayor que cero, año entre 1970 y el año actual, título de al menos 2 letras.
+- No se repite el mismo juego en la misma plataforma.
+- El **título no se puede modificar** al editar.
+
+**Preguntas probables de la defensa:**
+
+- *¿Qué es un serializer?* Convierte objetos de Python a JSON (para responder) y valida el JSON que llega (para guardar). Es el equivalente de un `ModelForm`, pero para la API.
+- *¿Qué es un ViewSet?* Una clase que agrupa las 5 acciones del CRUD (`list`, `create`, `retrieve`, `update`, `destroy`). El router genera las URLs solo.
+- *¿Por qué token y no sesión?* La sesión depende de cookies del navegador. Un token sirve para cualquier cliente (app móvil, Postman, otro servidor).
+- *¿Qué es `IsAuthenticatedOrReadOnly`?* Un permiso: los métodos de lectura (GET) son libres, y los que modifican (POST, PUT, PATCH, DELETE) exigen estar identificado.
+- *¿Por qué la contraseña es `write_only`?* Para que se pueda recibir pero nunca aparezca en una respuesta.
