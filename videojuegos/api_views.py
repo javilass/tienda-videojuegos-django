@@ -12,15 +12,19 @@ Endpoints:
   DELETE /api/videojuegos/<id>/    -> elimina   (requiere token)
 
 El token se envía en la cabecera:   Authorization: Token <clave>
+
+Roles (Punto 4): POST y DELETE solo Administrador (responde 403 al Trabajador).
+El Trabajador puede PUT/PATCH, pero si intenta cambiar el precio recibe 400.
 """
 from django.db.models import Q
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Videojuego
+from .permisos import SoloAdminCreaYElimina, es_administrador
 from .serializers import LoginSerializer, VideojuegoSerializer
 
 
@@ -38,7 +42,8 @@ class LoginAPIView(APIView):
         return Response({
             'mensaje': 'Inicio de sesión exitoso.',
             'token': token.key,
-            'usuario': {'id': usuario.id, 'username': usuario.username},
+            'usuario': {'id': usuario.id, 'username': usuario.username,
+                        'rol': 'Administrador' if es_administrador(usuario) else 'Trabajador'},
         })
 
 
@@ -58,6 +63,8 @@ class VideojuegoViewSet(viewsets.ModelViewSet):
     Permisos (settings.py): leer es público; crear/modificar/eliminar requiere token.
     """
     serializer_class = VideojuegoSerializer
+    # Se revisan los dos permisos: 1) identificado para modificar  2) rol para crear/eliminar
+    permission_classes = [IsAuthenticatedOrReadOnly, SoloAdminCreaYElimina]
 
     def get_queryset(self):
         # Mismos filtros que el buscador de la web

@@ -13,6 +13,8 @@ GET  = pedir/mostrar una página.     POST = enviar datos de un formulario.
 
 @login_required (Punto 1): crear, editar y eliminar exigen haber iniciado sesión.
 Si no hay sesión, Django redirige a /login/ (LOGIN_URL en settings.py).
+
+Roles (Punto 4): crear y eliminar solo para Administrador; el Trabajador edita sin tocar el precio.
 """
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -21,6 +23,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import VideojuegoCrearForm, VideojuegoEditarForm
 from .models import Videojuego
+from .permisos import es_administrador
 
 
 def inicio(request): #muestra la página de inicio con algunos números de la tienda
@@ -64,7 +67,10 @@ def videojuego_detalle(request, pk):
 
 @login_required
 def videojuego_crear(request):
-    """C - Crear un videojuego."""
+    """C - Crear un videojuego. Solo Administrador."""
+    if not es_administrador(request.user):
+        messages.error(request, 'Solo un administrador puede agregar videojuegos.')
+        return redirect('videojuego_lista')
     if request.method == 'POST':
         form = VideojuegoCrearForm(request.POST)      # formulario con los datos enviados
         if form.is_valid():                           # ejecuta TODAS las validaciones
@@ -81,24 +87,28 @@ def videojuego_crear(request):
 
 @login_required
 def videojuego_editar(request, pk):
-    """U - Modificar un videojuego existente."""
+    """U - Modificar un videojuego existente. El Trabajador no puede cambiar el precio."""
     juego = get_object_or_404(Videojuego, pk=pk)
+    es_admin = es_administrador(request.user)
     if request.method == 'POST':
         # instance=juego indica que se actualiza ESTE registro, no que se crea uno nuevo
-        form = VideojuegoEditarForm(request.POST, instance=juego)
+        form = VideojuegoEditarForm(request.POST, instance=juego, es_admin=es_admin)
         if form.is_valid():
             form.save()                               # UPDATE ... WHERE id = pk
             messages.success(request, f'"{juego.titulo}" se actualizó correctamente.')
             return redirect('videojuego_detalle', pk=juego.pk)
     else:
-        form = VideojuegoEditarForm(instance=juego)   # formulario con los datos actuales
+        form = VideojuegoEditarForm(instance=juego, es_admin=es_admin)   # con los datos actuales
     return render(request, 'videojuegos/editar.html', {'form': form, 'juego': juego})
 
 
 @login_required
 def videojuego_eliminar(request, pk):
-    """D - Eliminar. GET muestra la confirmación; POST borra de verdad."""
+    """D - Eliminar. GET muestra la confirmación; POST borra de verdad. Solo Administrador."""
     juego = get_object_or_404(Videojuego, pk=pk)
+    if not es_administrador(request.user):
+        messages.error(request, 'Solo un administrador puede eliminar videojuegos.')
+        return redirect('videojuego_detalle', pk=juego.pk)
     if request.method == 'POST':
         titulo = juego.titulo
         juego.delete()                                # DELETE FROM ... WHERE id = pk
