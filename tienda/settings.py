@@ -98,3 +98,17 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# ==========================================================
+# LOGIN (Punto 1)
+# ==========================================================
+# Si alguien sin sesión entra a una página protegida, Django lo manda aquí:
+LOGIN_URL = 'login'
+# Después de iniciar sesión vuelve al catálogo; al cerrar sesión, al inicio.
+LOGIN_REDIRECT_URL = 'videojuego_lista'
+LOGOUT_REDIRECT_URL = 'inicio'
+
+# Los mensajes de error usan la clase "danger" de Bootstrap (rojo) en vez de "error".
+from django.contrib.messages import constants as mensajes
+MESSAGE_TAGS = {mensajes.ERROR: 'danger'}
