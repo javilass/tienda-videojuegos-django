@@ -116,6 +116,18 @@ from django.contrib.messages import constants as mensajes
 MESSAGE_TAGS = {mensajes.ERROR: 'danger'}
 
 
+# ==========================================================
+# SESIONES PERSISTENTES (EVA04)
+# ==========================================================
+# Las sesiones se guardan en la base de datos MySQL (tabla django_session).
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+# Duración definida de la sesión: 8 horas, en segundos.
+SESSION_COOKIE_AGE = 60 * 60 * 8
+# False = cookie PERSISTENTE: tiene fecha de vencimiento, así que la sesión
+# sigue activa aunque se cierre la pestaña o el navegador.
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+
+
 
 # ==========================================================
 # API REST (Punto 2)

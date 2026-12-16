@@ -7,8 +7,10 @@ Django crea la tabla con: python manage.py makemigrations  +  python manage.py m
 La tabla se llamará "videojuegos_videojuego" (nombreapp_nombremodelo).
 """
 from django.conf import settings
+from django.contrib.sessions.models import Session
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class Videojuego(models.Model):
@@ -90,3 +92,38 @@ class Videojuego(models.Model):
     def disponible(self):
         """True si hay stock. Se usa en los templates para mostrar 'Agotado'."""
         return self.stock > 0
+
+
+class SesionUsuario(models.Model):
+    """
+    (EVA04) Registro de cada sesión web, asociado al usuario.
+    La clave_sesion es la misma de la cookie "sessionid" y de la tabla django_session.
+    """
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Usuario',
+                                on_delete=models.CASCADE, related_name='sesiones')
+    clave_sesion = models.CharField('Clave de sesión', max_length=40, unique=True)
+    ip = models.GenericIPAddressField('Dirección IP', null=True, blank=True)
+    navegador = models.CharField('Navegador', max_length=255, blank=True)
+    inicio = models.DateTimeField('Inicio', auto_now_add=True)
+    expira = models.DateTimeField('Expira')
+    activa = models.BooleanField('Activa', default=True)
+    cierre = models.DateTimeField('Cierre', null=True, blank=True)
+
+    class Meta:
+        ordering = ['-inicio']
+        verbose_name = 'sesión de usuario'
+        verbose_name_plural = 'sesiones de usuario'
+
+    def __str__(self):
+        return f'{self.usuario} - {self.inicio:%d/%m/%Y %H:%M}'
+
+    def esta_vigente(self):
+        """True si la sesión no se ha cerrado y todavía no vence."""
+        return self.activa and self.expira > timezone.now()
+
+    def cerrar(self):
+        """Invalida la sesión: borra la sesión real de Django y la marca como cerrada."""
+        Session.objects.filter(session_key=self.clave_sesion).delete()
+        self.activa = False
+        self.cierre = timezone.now()
+        self.save(update_fields=['activa', 'cierre'])
